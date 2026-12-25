@@ -221,3 +221,23 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Python cache files
+__pycache__/
+*.py[cod]
+
+# Jupyter temporary files
+.ipynb_checkpoints/
+
+# Project datasets
+data/
+
+# Trained models
+models/
+
+# Large data files
+*.csv
+*.parquet
+
+# Environment files
+.env
