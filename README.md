@@ -1,8 +1,7 @@
 # card-fr# Cost-Sensitive Card Fraud Detection
 
 ## Business problem
-Decide, within milliseconds, whether to approve or block each card transaction so that
-total cost (fraud losses plus the cost of declining genuine customers) is minimized.
+Decide, within milliseconds, whether to approve or block each card transaction so that total cost (fraud losses plus the cost of declining genuine customers) is minimized.
 
 ## Headline result
 (To be added at the end of the project)
@@ -27,3 +26,179 @@ pip install -r requirements.txt
 
 ## Status
 In progress
+
+## Problem Definition
+
+### 1. Business Question
+
+A card issuer must decide whether to approve or block a card transaction as soon as it is initiated. Approving a fraudulent transaction can result in financial losses, while blocking a genuine transaction can inconvenience customers and potentially affect their trust and usage of the card. The objective is to identify transactions that should be blocked in order to minimise the total expected cost, while operating within a limited fraud-investigation capacity.
+
+### 2. What This Project Delivers
+
+The project aims to develop:
+
+1. A predictive model that estimates the probability of fraud for each transaction, with probabilities calibrated to reflect actual fraud risk.
+2. A cost-based decision rule that uses an amount-dependent threshold to determine whether a transaction should be blocked.
+3. A comparison of the proposed approach against simpler decision strategies, evaluating their financial impact, fraud detection performance, and effect on genuine customers.
+
+### 3. Target Definition
+
+The unit of analysis is an individual card transaction. The target variable is `is_fraud`, where:
+
+- `1` represents a fraudulent transaction.
+- `0` represents a genuine transaction.
+
+The observed fraud rate is 0.579% in the training data and 0.386% in the test data. This difference indicates a change in the fraud base rate between the two periods, which will be investigated during the data audit.
+
+The dataset provides an immediate fraud label for every transaction. In a real payment environment, however, fraud is generally confirmed later through customer disputes, chargebacks, or investigations. Labels may therefore take days or weeks to become available, leaving recent transactions temporarily unlabelled.
+
+### 4. Decision Point
+
+The decision is made at the moment a transaction arrives, before it is approved or blocked.
+
+At this point, the model can use:
+
+- Information available in the current transaction, such as amount, merchant, category, timestamp, and transaction location.
+- Historical information from the cardholder and merchant, provided it was available before the current transaction.
+
+The model must not use information generated after the transaction being evaluated.
+
+### 5. No-Future-Information Rule
+
+Every model feature must be calculated using information that would genuinely have been available at the transaction's decision time. Rolling transaction counts, spending averages, customer behaviour patterns, and merchant fraud rates must therefore be based only on eligible historical information.
+
+For example, a card's transaction count over the previous 24 hours must exclude transactions occurring after the transaction being evaluated. Similarly, merchant fraud rates must use only fraud labels that would already have matured by that point.
+
+This restriction is essential to prevent data leakage and ensure that the model's evaluation reflects a realistic transaction-screening environment.
+
+### 6. Label Delay and the 30-Day Gap
+
+This project assumes a 30-day label-maturity period. A fraud label is treated as reliable only after 30 days have passed since the transaction.
+
+Accordingly:
+
+- Training observations must be at least 30 days older than the first transaction in the period being predicted.
+- Merchant fraud-rate features must use only transactions whose labels would have been available at the decision time.
+- A 30-day gap will be maintained between training, validation, and test periods.
+
+Transactions within these gaps are not discarded entirely. Their occurrence can still contribute to historical behavioural features, but their fraud labels cannot be treated as mature training information.
+
+### 7. Decision and Review Capacity
+
+Transactions identified as potentially fraudulent may be blocked or referred for additional verification or investigation. However, fraud operations teams have limited capacity to review alerts.
+
+For this project, the initial illustrative review capacity is set at 1% of daily transaction volume, equivalent to approximately 29 alerts per day during the test period. Sensitivity will also be evaluated at capacities of 0.25%, 0.5%, and 2%.
+
+The final decision strategy must therefore balance fraud prevention, the cost of declining genuine transactions, and the operational limit on the number of alerts that can be handled.
+
+## Costs and Decision Framework
+
+The cost of a fraud decision is not the same for every transaction. Approving a fraudulent transaction can result in a financial loss, while declining a genuine transaction creates customer friction and potential lost business. The decision framework therefore considers both the probability of fraud and the transaction amount.
+
+### Cost Assumptions
+
+The following costs are illustrative assumptions used to develop the decision strategy:
+
+| Cost component | Assumption | Rationale |
+|---|---:|---|
+| Cost of a missed fraud (`C_FN`) | Transaction amount + 25 | Represents the transaction loss along with a fixed handling and chargeback fee. |
+| Cost of a false decline (`C_FD`) | 10 | Represents potential lost business, customer inconvenience, and attrition risk. |
+| Cost of reviewing an alert (`C_REV`) | 3 | Represents the estimated investigator cost per alert and is used in the capacity analysis. |
+
+### Amount-Dependent Blocking Threshold
+
+Let (p) represent the model's estimated probability that a transaction is fraudulent.
+
+The expected cost of approving a transaction is:
+
+Cost(Approve) = p * (Amount+25)
+
+The expected cost of blocking a transaction is:
+
+Cost(Block) = (1-p) * 10
+
+A transaction should be blocked when the expected cost of approving it exceeds the expected cost of blocking it:
+
+p * (Amount+25) > (1-p) * 10
+
+Rearranging gives the amount-dependent decision threshold:
+
+p > 10 ÷ (10+Amount+25)
+
+This means that the probability required to justify blocking a transaction decreases as its amount increases.
+
+| Transaction amount | Blocking threshold |
+|---:|---:|
+| 20 | 18.2% |
+| 100 | 7.4% |
+| 500 | 1.9% |
+| 2,000 | 0.5% |
+
+For example, a transaction worth 2,000 may justify blocking even at a fraud probability of approximately 0.5%, whereas a transaction worth 20 requires a much higher probability of approximately 18.2%.
+
+### Limitations of the Cost Assumptions
+
+These values are illustrative rather than estimates of actual issuer costs. In particular, the cost of declining a genuine transaction is difficult to quantify because customer dissatisfaction, lost spending, and long-term attrition may not be immediately observable. This assumption will therefore be varied between approximately 5 and 50 in the economic sensitivity analysis in Step 8.
+
+The decision rule also depends on reliable probability estimates. If a model systematically underestimates fraud risk, the resulting decisions may approve transactions that should have been blocked. Probability calibration is therefore essential for translating model predictions into economically meaningful decisions.
+
+## Success Criteria
+
+The project will be evaluated on predictive performance as well as its ability to make economically meaningful fraud decisions. The following criteria are defined before model development to ensure that the final evaluation is objective and that the decision strategy is assessed against consistent benchmarks.
+
+| Criterion | Measurement | Requirement |
+|---|---|---|
+| Ranking quality | PR-AUC on the locked test set | Far above the no-skill baseline (approximately 0.004, equal to the fraud rate) and above every simpler baseline. |
+| Business ranking | Recall at 1% alert capacity | Report with a 95% confidence interval and must outperform the rule-based baseline. |
+| Probability reliability | Calibration gap and calibration slope on test data | Mean predicted versus actual fraud rate within a factor of approximately 1.3; calibration slope between 0.8 and 1.2. |
+| Business value | Total expected cost per 100,000 transactions | The amount-dependent threshold must outperform the fixed-threshold approach, with a bootstrap confidence interval that excludes zero. Comparisons will include approve-all and a rules-based baseline. |
+| Stability | Population Stability Index (PSI) of the score and key features between train and test | Below the 0.10 warning level, with the observed fraud-rate shift investigated and explained. |
+| Fairness and privacy | Performance comparison across customer groups | Report group-level performance gaps, including false declines and missed fraud, in Step 9. |
+
+### Expected Performance and Data Limitations
+
+The dataset is simulated, so its fraud patterns are likely to be cleaner and more predictable than those found in real-world transaction portfolios. Consequently, model performance may appear unusually strong, and a PR-AUC above 0.9 is plausible.
+
+Such performance should not automatically be interpreted as evidence of data leakage. Leakage must instead be assessed by checking whether every feature uses only information available at the transaction's decision time.
+
+Results obtained from this dataset should therefore be interpreted as evidence of the modelling and decision-making approach, not as an indication of the performance that would necessarily be achieved on a real card portfolio.
+
+## Fairness and Privacy
+
+The dataset contains personal and demographic information, including names, addresses, date of birth, gender, and occupation. These variables will not be used as model inputs.
+
+Names and addresses are personal identifiers, while gender and date of birth are sensitive attributes in many jurisdictions. Occupation may act as a proxy for socio-economic status and is therefore excluded from prediction.
+
+The card number (`cc_num`) will be used only as an anonymous grouping key to construct historical transaction behaviour. It will never be provided to the model as a numerical feature. Customer home coordinates will be used only to calculate the distance between the cardholder's home location and the merchant.
+
+Fairness will be assessed by comparing model performance across gender and age groups. These attributes will be used exclusively for evaluation, not prediction. Particular attention will be given to differences in false-decline rates and missed-fraud rates across groups.
+
+The objective is to ensure that reducing fraud losses does not create disproportionately high friction or harm for particular customer groups.
+
+## Assumptions and Limitations
+
+### Assumptions
+
+The project uses the following assumptions to establish a consistent framework for model development and economic evaluation:
+
+- The cost of a missed fraud includes the full transaction amount plus a fixed fee of 25.
+- The cost of declining a genuine transaction is assumed to be 10 per incident.
+- The cost of reviewing an alert is assumed to be 3 per alert.
+- The initial daily alert capacity is set at 1% of transaction volume.
+- Fraud labels are assumed to become reliable 30 days after the transaction.
+- A blocked transaction generates no revenue.
+- Each blocked genuine transaction creates the same customer friction, regardless of the customer's value.
+
+These assumptions are illustrative and will be examined through sensitivity analysis where appropriate.
+
+### Limitations
+
+- **Synthetic data:** The dataset is generated using a simulator. Real-world fraud is more complex, adaptive, and less predictable than simulated fraud patterns.
+- **Limited customer population:** The dataset contains approximately 1,000 cardholders. This relatively small population may lead to overly optimistic estimates of how well customer-level behavioural patterns generalise.
+- **No observed label delay:** Every transaction in the dataset has an immediate fraud label. The 30-day label-maturity period is therefore imposed by the project design rather than observed directly.
+- **Limited transaction information:** The dataset does not contain device identifiers, IP addresses, or chip/PIN information, which are important inputs in real fraud detection systems.
+- **Fraud-rate shift:** The fraud rate changes from 0.579% in training to 0.386% in testing, indicating a difference in the underlying fraud prevalence that needs investigation.
+- **Simplified review process:** A fixed review cost is assumed, without modelling differences in investigator accuracy or review outcomes.
+- **No feedback loop:** In a real system, blocking a transaction prevents its actual outcome from being observed. This creates a feedback problem because the system may not learn whether a blocked transaction was genuinely fraudulent.
+
+These limitations should be considered when interpreting model performance and the economic value of the proposed decision strategy.
