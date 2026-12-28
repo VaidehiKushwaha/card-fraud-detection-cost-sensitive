@@ -1,0 +1,4 @@
+,md5
+../data/raw/fraudTest.csv,692357a2589a1a6fcd44f14b3e1f9d2c
+../data/clean/test_clean.parquet,24028a33c2f0f86d37ba5c22f9e0444a
+../data/split/all_with_split.parquet,d90c850f8891660a2200d5df100138c1
