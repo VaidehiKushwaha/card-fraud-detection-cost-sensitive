@@ -216,5 +216,5 @@ Historical features use only information available at the transaction time. Frau
 
 Feature definitions, expected relationships, leakage tests, and stability observations are documented in `reports/feature_dictionary.md`.
 
-
+## Step 6 findings
 The rolling-origin imbalance experiment showed no consistent improvement from class weighting, undersampling or SMOTE. M0, which uses the original class distribution, achieved mean PR-AUC of 0.9766 and recall@1% of 0.8915 across three folds. Its raw probabilities were reasonably calibrated, while weighting and resampling introduced probability distortion that required odds correction. Although 20:1 undersampling produced slightly lower average corrected costs, it did not satisfy the pre-registered requirement for consistent improvements in ranking across all folds. The reliability plot further supported retaining M0. Therefore, the project proceeds without imbalance treatment, using the original training distribution. This decision is based on three temporal folds of a synthetic dataset and will require further calibration and evaluation in later stages.
