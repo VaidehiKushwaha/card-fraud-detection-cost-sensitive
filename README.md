@@ -202,3 +202,16 @@ These assumptions are illustrative and will be examined through sensitivity anal
 - **No feedback loop:** In a real system, blocking a transaction prevents its actual outcome from being observed. This creates a feedback problem because the system may not learn whether a blocked transaction was genuinely fraudulent.
 
 These limitations should be considered when interpreting model performance and the economic value of the proposed decision strategy.
+
+## Features
+
+The project uses 28 leakage-free features across four groups:
+
+- **Transaction-level:** transaction amount, time, category, and geographic distance.
+- **Velocity:** rolling transaction counts and spending amounts over 1-hour, 24-hour, and 7-day windows.
+- **Card behaviour:** deviations from historical spending patterns, category usage, merchant familiarity, and transaction timing.
+- **Counterparty risk:** smoothed merchant- and category-level historical fraud rates.
+
+Historical features use only information available at the transaction time. Fraud labels are subject to a 30-day maturity lag to prevent future label information from entering model features.
+
+Feature definitions, expected relationships, leakage tests, and stability observations are documented in `reports/feature_dictionary.md`.
