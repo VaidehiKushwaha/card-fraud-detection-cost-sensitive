@@ -97,3 +97,17 @@ Model: same LightGBM settings in every arm; CORE features; rolling-origin folds 
 Measured per fold: PR-AUC, recall at 1% daily capacity (ranking); mean predicted / actual fraud rate, Brier score, calibration slope (probability honesty); cost per 100k under the Step 1 amount-dependent rule (block if p > 10/(10+amt+25)), using raw probabilities and probabilities corrected by the known training-odds factor.
 
 DEFAULT = M0 (do nothing). An arm replaces the default only if (a) its PR-AUC AND recall@1% beat M0 in all 3 folds by more than the fold-to-fold range, and (b) its corrected-probability cost is no worse than M0's. Any arm used must be paired with the stated probability correction.
+
+## Step 7 protocol (written before running)
+
+Candidates: G1 tuned LightGBM (CORE), RF random forest (CORE), IF Isolation Forest (unsupervised), baselines L2 logistic and R4 rule. Tuning: rolling-origin folds on the fit window only (as Step 6).
+
+Selection among 13 LightGBM settings: best mean PR-AUC; among settings within 0.003 of the best, take the smallest (num_leaves × n_estimators).
+
+Comparison: validation, fixed score thresholds at 0.5%, 1% and 1.7% of volume (1.7% = R4's volume), cluster bootstrap by card (300 resamples), paired.
+
+Champion = G1 unless RF's paired PR-AUC gain interval is above 0 AND its recall@1% gain is positive.
+
+Calibration: map fitted on V1 (first half of validation), checked on V2. Prefer the simplest map (raw, then shift-only, then Platt) that brings V2 predicted/actual into 0.8 to 1.25 and slope into 0.8 to 1.25.
+
+Ablation: cat_risk, merch_risk, card_hist_n are re-added one at a time. A feature enters only if the paired PR-AUC gain interval is above 0 AND its fit-vs-validation PSI is below 0.10 AND it does not act as a clock or card fingerprint. Default: stay out.
