@@ -23,3 +23,15 @@ Key limitations include the synthetic nature of the dataset, a systematic seven-
 | Customer attributes                  | Gender, DOB, job, state and city are consistent per card; 13 cards have customers under 18, accounting for 15,568 transactions                                           | Retain records; exclude personal attributes from model predictors                          |
 | Transaction time gaps                | 20 same-card timestamp duplicates; 4,093 consecutive transaction gaps under one minute; median gap is 82 minutes for fraud versus 277.5 minutes for genuine transactions | Retain transactions; investigate velocity features while handling timestamp ties carefully |
 | First transaction history            | 983 first transactions have no preceding transaction history                                                                                                             | Keep historical features as NaN; use an indicator where specified                          |
+
+## Step 5b: Investigating Strong Baseline Performance
+
+The identity resampling check reproduced G0's original recall@1% of 0.933, confirming consistency in the resampling calculation. Scrambled-label experiments produced substantially lower PR-AUC (0.0128–0.0406) and recall@1% (4.99%–12.11%) compared with the genuine-label model (PR-AUC 0.983; recall@1% 92.9%). This provides evidence that the model's strong performance depends on genuine label-feature relationships rather than feature structure alone.
+
+Feature-group ablation showed that velocity features contributed the largest improvement: PR-AUC increased from 0.847 with transaction-only features to 0.979 after adding velocity features. Card-deviation features also added value, with the complete CORE model reaching 0.983. LightGBM gain importance was highest for `log_amt` (27.3%) and `sum_24h` (27.0%), followed by `night` (8.9%).
+
+Overall, the diagnostics support the predictive signal captured by G0 on this synthetic dataset. The results should not be assumed to represent performance on real card portfolios without further validation.
+
+
+The identity-resample check reproduced G0's recall@1% of 0.933. Five scrambled-label runs produced PR-AUC values between 0.0128 and 0.0406 and recall@1% between 4.99% and 12.11%, substantially below the genuine-label model (PR-AUC 0.983; recall@1% 92.9%). Feature ablation showed that velocity features provided the largest improvement, increasing PR-AUC from 0.847 to 0.979, while card-deviation features added a smaller improvement to 0.983. The strongest gain importances were `log_amt` (27.3%) and `sum_24h` (27.0%). These diagnostics support genuine predictive relationships in the synthetic dataset, but the unusually high validation performance reflects its rule-based fraud patterns and should not be generalised to real card portfolios.
+

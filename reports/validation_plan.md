@@ -86,3 +86,14 @@ A model improvement will be treated as statistically supported when the paired 9
 The validation fraud rate is 0.5984%, while the locked test period's audited fraud rate is 0.386%.
 
 Because precision depends on fraud prevalence, validation precision may not carry over directly to the test period. PR-AUC will therefore be compared relative to the validation base rate, while recall and dollar recall will also be reported.
+
+
+## Step 6 protocol (written before running)
+
+Arms: M0 nothing; M1a/M1b class weight 10/100; M2a/M2b undersample genuine to 20:1 and 2:1; M2c = M2a on imputed data (control for SMOTE); M3 = undersample 20:1 then SMOTE to 2:1.
+
+Model: same LightGBM settings in every arm; CORE features; rolling-origin folds on the fit window only.
+
+Measured per fold: PR-AUC, recall at 1% daily capacity (ranking); mean predicted / actual fraud rate, Brier score, calibration slope (probability honesty); cost per 100k under the Step 1 amount-dependent rule (block if p > 10/(10+amt+25)), using raw probabilities and probabilities corrected by the known training-odds factor.
+
+DEFAULT = M0 (do nothing). An arm replaces the default only if (a) its PR-AUC AND recall@1% beat M0 in all 3 folds by more than the fold-to-fold range, and (b) its corrected-probability cost is no worse than M0's. Any arm used must be paired with the stated probability correction.
