@@ -24,3 +24,65 @@ This document defines the criteria that will be used to evaluate the fraud detec
 - The amount-dependent decision rule will be compared with simpler alternatives.
 - Fairness will be assessed across customer groups using attributes excluded from model prediction.
 - All results will be interpreted in the context of the dataset's synthetic nature and stated assumptions.
+
+
+# Validation Plan — Cost-Sensitive Card Fraud Detection
+
+## 1. Data usage
+
+- **Fit set:** Used to train models.
+- **Validation set:** Used to compare models and select the modelling approach.
+- **Test set:** Locked until Step 9. No test labels or test performance will be used during model development.
+
+## 2. Primary evaluation metric
+
+**PR-AUC (Average Precision)** is the primary ranking metric because fraud is a highly imbalanced target.
+
+Results will also be reported as a multiple of the validation fraud rate (0.5984%) to show improvement over random ranking.
+
+## 3. Business evaluation metrics
+
+Models will be evaluated under daily alert-capacity constraints:
+
+- 0.5% of daily transactions
+- 1% of daily transactions (**primary operating capacity**)
+- 2% of daily transactions
+
+For each capacity, report:
+- Fraud recall
+- Dollar recall (share of total fraud value captured)
+- Precision
+
+Also report total expected cost per 100,000 transactions, using:
+- Missed fraud cost = transaction amount + 25
+- False-decline cost = 10
+
+Secondary metrics: ROC-AUC, recall at 50% precision, and recall at 30% precision.
+
+## 4. Feature sets
+
+- **FULL:** 28 features.
+- **CORE:** 25 features, excluding `cat_risk`, `merch_risk`, and `card_hist_n`.
+
+CORE is the primary modelling feature set. The excluded features will be examined separately because merchant risk showed limited persistence beyond category (Spearman correlation 0.028), merchant and category risk showed validation drift (PSI approximately 0.277 and 0.825), and card history count may capture card-volume or dataset-timing effects.
+
+## 5. Modelling approach
+
+Step 5 will establish unweighted baselines using:
+- Human-readable transaction rules
+- Logistic regression with progressively richer feature sets
+- A preliminary LightGBM model
+
+No class weights or resampling will be used in this step. Their effects will be examined later.
+
+## 6. Uncertainty estimation
+
+Use 200 bootstrap resamples, sampling whole cards rather than individual transactions, to preserve within-card transaction dependence.
+
+A model improvement will be treated as statistically supported when the paired 95% bootstrap confidence interval for its PR-AUC difference is entirely above zero.
+
+## 7. Base-rate considerations
+
+The validation fraud rate is 0.5984%, while the locked test period's audited fraud rate is 0.386%.
+
+Because precision depends on fraud prevalence, validation precision may not carry over directly to the test period. PR-AUC will therefore be compared relative to the validation base rate, while recall and dollar recall will also be reported.
