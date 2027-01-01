@@ -111,3 +111,4 @@ Champion = G1 unless RF's paired PR-AUC gain interval is above 0 AND its recall@
 Calibration: map fitted on V1 (first half of validation), checked on V2. Prefer the simplest map (raw, then shift-only, then Platt) that brings V2 predicted/actual into 0.8 to 1.25 and slope into 0.8 to 1.25.
 
 Ablation: cat_risk, merch_risk, card_hist_n are re-added one at a time. A feature enters only if the paired PR-AUC gain interval is above 0 AND its fit-vs-validation PSI is below 0.10 AND it does not act as a clock or card fingerprint. Default: stay out.
+

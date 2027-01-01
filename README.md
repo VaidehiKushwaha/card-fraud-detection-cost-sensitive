@@ -217,4 +217,126 @@ Historical features use only information available at the transaction time. Frau
 Feature definitions, expected relationships, leakage tests, and stability observations are documented in `reports/feature_dictionary.md`.
 
 ## Step 6 findings
-The rolling-origin imbalance experiment showed no consistent improvement from class weighting, undersampling or SMOTE. M0, which uses the original class distribution, achieved mean PR-AUC of 0.9766 and recall@1% of 0.8915 across three folds. Its raw probabilities were reasonably calibrated, while weighting and resampling introduced probability distortion that required odds correction. Although 20:1 undersampling produced slightly lower average corrected costs, it did not satisfy the pre-registered requirement for consistent improvements in ranking across all folds. The reliability plot further supported retaining M0. Therefore, the project proceeds without imbalance treatment, using the original training distribution. This decision is based on three temporal folds of a synthetic dataset and will require further calibration and evaluation in later stages.
+**Decision: no imbalance treatment (M0).** Ranking: M0 achieved mean PR-AUC of 0.977; no alternative outperformed it consistently across all three time-ordered folds. Class weighting, 2:1 undersampling and SMOTE lost between 0.001 and 0.020 in PR-AUC in every fold. Probability honesty: M0's predicted-to-actual fraud-rate ratio was 0.95, with a calibration slope of 0.93 on the later windows. Raw class weighting by 100 produced a slope of 0.78, while 2:1 undersampling predicted 2.4 times the actual fraud rate. Corrected undersampling probabilities were reasonably calibrated, but this did not translate into consistent ranking improvements. SMOTE with odds correction had a cost of $7,204 per 100,000 transactions, compared with $4,480 for M0. The experiment therefore retains the original class distribution. Caution: these results use three folds and one model family; odds correction was accurate for undersampling, over-corrected for class weighting and under-corrected for SMOTE.
+
+
+## Step 7: Model Selection, Calibration & Validation
+
+### 1. Model Development and Tuning
+
+Four approaches were evaluated using chronological rolling-origin validation:
+
+- **LightGBM:** Tuned 13 hyperparameter configurations using three rolling-origin folds. The final configuration was selected using mean PR-AUC, with model simplicity used to break near-ties.
+- **Random Forest:** Compared two minimum leaf sizes (10 and 40).
+- **Isolation Forest:** Evaluated as an unsupervised anomaly-detection benchmark.
+- **Logistic Regression:** Retained as a supervised linear baseline.
+
+The selected LightGBM configuration was:
+
+| Parameter | Value |
+|---|---:|
+| `num_leaves` | 31 |
+| `min_child_samples` | 100 |
+| `learning_rate` | 0.06 |
+| `n_estimators` | 200 |
+| `colsample_bytree` | 0.8 |
+| `reg_lambda` | 5.0 |
+
+The selected configuration achieved a mean rolling-fold PR-AUC of 0.9771. Although another configuration achieved 0.9800, the selected model was simpler and within the pre-defined 0.003 tolerance of the best result.
+
+### 2. Model Comparison
+
+Models were evaluated on the validation set using PR-AUC, ROC-AUC, fraud recall and fraud-dollar recall at fixed alert-volume thresholds.
+
+| Model | PR-AUC | ROC-AUC | Recall @ 1% | Dollar Recall @ 1% |
+|---|---:|---:|---:|---:|
+| Tuned LightGBM (G1) | 0.988 | 1.000 | 99.1% | 99.9% |
+| Random Forest | 0.964 | 0.998 | 97.6% | 99.8% |
+| Logistic Regression (L2) | 0.903 | 0.997 | 91.6% | 96.0% |
+| Isolation Forest | 0.403 | 0.974 | 58.7% | 85.7% |
+
+LightGBM achieved the strongest validation performance. Isolation Forest performed substantially better than the fraud prevalence baseline of approximately 0.006, but remained weaker than supervised models.
+
+### 3. Matched-Volume Business Comparison
+
+The champion was also compared with the R4 rule baseline at approximately 1.7% alert volume.
+
+| Approach | Fraud Recall | Fraud-Dollar Recall |
+|---|---:|---:|
+| Tuned LightGBM | 99.6% | 100.0% |
+| R4 rule baseline | 71.4% | 95.9% |
+
+On the validation set containing 702 fraud transactions, LightGBM detected approximately 699, compared with approximately 501 detected by R4. This demonstrates the value of combining transaction characteristics and behavioural features rather than relying solely on fixed rules.
+
+### 4. Statistical Validation
+
+A paired bootstrap by card, using 300 resamples, was performed to assess whether the champion's improvement over competing models was meaningful.
+
+- LightGBM validation PR-AUC: **0.988**, with a 95% bootstrap interval of **[0.979, 0.994]**.
+- PR-AUC improvement over Random Forest: **+0.024**, with a 95% paired interval of **[+0.014, +0.036]**.
+- Recall improvement over Random Forest at 1% alert volume: **+0.016**.
+
+The paired interval for PR-AUC improvement was entirely above zero, supporting LightGBM's selection under the pre-defined model-selection protocol.
+
+### 5. Probability Calibration
+
+Calibration was fitted on the first half of validation (V1) and evaluated on the second half (V2). Raw probabilities, shift-only calibration and Platt scaling were compared.
+
+| Model | Calibration Map | Predicted / Actual | Calibration Slope |
+|---|---|---:|---:|
+| LightGBM | Raw | 0.9985 | 1.2179 |
+| LightGBM | Shift-only | 1.0102 | 1.2179 |
+| LightGBM | Platt | 1.0137 | 1.0740 |
+| Random Forest | Raw | 0.9486 | 1.7684 |
+| Logistic Regression | Raw | 0.9746 | 1.1047 |
+
+The pre-defined acceptable range for both predicted/actual ratio and calibration slope was 0.8–1.25. LightGBM's raw probabilities satisfied both conditions, so raw probabilities were retained as the simplest acceptable calibration option.
+
+The reliability analysis showed strong separation at the high-risk end: transactions in the 60–100% predicted-risk band had an observed fraud rate of 97.77%. Middle-risk bands contained relatively few observations, so their observed rates require cautious interpretation.
+
+### 6. Feature Ablation and Stability
+
+Three features excluded from the CORE set were reintroduced individually and together to test their incremental value.
+
+| Feature Set | PR-AUC | Gain vs CORE | 95% Paired Interval |
+|---|---:|---:|---:|
+| CORE | 0.9878 | 0.0000 | [0.0000, 0.0000] |
+| CORE + `cat_risk` | 0.9875 | -0.0003 | [-0.0015, 0.0008] |
+| CORE + `merch_risk` | 0.9866 | -0.0013 | [-0.0029, approximately 0] |
+| CORE + `card_hist_n` | 0.9865 | -0.0014 | [-0.0031, approximately 0] |
+| FULL | 0.9870 | -0.0009 | [-0.0023, 0.0001] |
+
+None of the additional feature sets demonstrated a convincing improvement over CORE. They also raised stability concerns:
+
+- `cat_risk`: PSI 0.83.
+- `merch_risk`: PSI 0.28.
+- `card_hist_n`: associated with early-period and card-history effects.
+
+The original **25-feature CORE set** was therefore retained.
+
+### 7. Champion Diagnostics
+
+**Fraud starters vs. followers**
+
+LightGBM achieved 98.7% recall on fraud starters and 99.2% on followers at the 1% alert threshold. This indicates that its performance was not driven solely by detecting subsequent transactions in an existing fraud burst.
+
+**Feature importance**
+
+The leading gain-based features were transaction amount (`log_amt` and `amt`), 24-hour spending (`sum_24h`), night-time activity and transaction category. The two amount representations together accounted for approximately 39.5% of total gain importance, while `sum_24h` contributed 26.1%.
+
+**Overfitting diagnostic**
+
+| Model | Fit PR-AUC | Validation PR-AUC | Gap |
+|---|---:|---:|---:|
+| LightGBM | 0.9939 | 0.9878 | 0.0060 |
+| Random Forest | 0.9622 | 0.9639 | -0.0017 |
+
+LightGBM showed a small fit-to-validation performance gap, with no strong evidence of material overfitting from this diagnostic.
+
+### 8. Final Model Selection
+
+**Tuned LightGBM with the 25-feature CORE set was selected as the champion model.**
+
+The selection was supported by its superior validation PR-AUC, high fraud and fraud-dollar recall at constrained alert volumes, statistically positive improvement over Random Forest, acceptable raw probability calibration and consistent performance across fraud starters and followers.
+
+**Limitations:** These are validation results from a synthetic transaction dataset, and validation was used for model selection. The simulator contains relatively simple, rule-like fraud patterns, so the high performance should not be interpreted as expected performance on a real card portfolio. In addition, velocity features may partly capture fraud bursts that a live system would truncate after an earlier transaction is detected and blocked. The next stage evaluates cost-sensitive thresholds, alert capacity and this operational effect before final test evaluation.
