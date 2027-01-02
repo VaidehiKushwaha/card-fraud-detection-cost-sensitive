@@ -112,3 +112,27 @@ Calibration: map fitted on V1 (first half of validation), checked on V2. Prefer 
 
 Ablation: cat_risk, merch_risk, card_hist_n are re-added one at a time. A feature enters only if the paired PR-AUC gain interval is above 0 AND its fit-vs-validation PSI is below 0.10 AND it does not act as a clock or card fingerprint. Default: stay out.
 
+
+## Step 8 protocol (written before running)
+
+Costs (illustrative): missed fraud = amount + 25; false block = 10; review cost 0 in the base case.
+Models: G1 (champion), GW (same LightGBM without velocity features), L2 logistic. Probabilities use the
+calibration map chosen by the Step 7 rule (simplest of raw, shift, Platt that passes the 0.8-1.25 bands).
+Halves: V1 tunes, V2 evaluates; then swapped as a robustness check.
+
+Policies: P0 approve all; P1 rule R4; P2 fixed threshold 0.5; P3 fixed threshold = break-even of the
+average fraud amount; P4 fixed threshold tuned on V1; P5 amount-dependent break-even (no tuning).
+
+Primary metric: realized cost per 100,000 transactions on V2, paired bootstrap by card (300 resamples).
+Adoption: P5 is the default operating rule because it is derived from costs, needs no tuning and adapts to
+amount. We report whether it beats P4 with an interval above/below 0; if not, we report a tie.
+
+Capacity: caps of 0.25%, 0.5%, 1%, 2% of volume; the flag threshold is set on V1 and applied to V2.
+Policies compared under a cap: rank by probability vs rank by net benefit. Primary cap = 1%.
+
+Freeze: H in {0, 1, 6, 24, 72} hours, chosen on V1 by lowest net cost; adopted only if its V2
+gain is positive with a paired 95% interval above 0 (false-block cost during a freeze = 10).
+
+Sensitivity: false-block cost {5,10,25,50,100} x fee {0,25,100}; odds multiplier {0.5..2};
+regret of a rule built on stale (base) costs.
+
